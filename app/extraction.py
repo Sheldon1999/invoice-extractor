@@ -42,7 +42,7 @@ def pdf_to_text(data: bytes) -> str:
 
     return text
 
-class LienItem(BaseModel):
+class LineItem(BaseModel):
     description: str
     amount: Decimal
 
@@ -54,7 +54,7 @@ class Invoice(BaseModel):
     currency: str
     total: Decimal
     tax: Decimal | None
-    line_items: list[LienItem]
+    line_items: list[LineItem]
 
     @field_validator("currency")
     @classmethod
@@ -81,7 +81,8 @@ def extract_invoice(text: str) -> Invoice:
         messages=[
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": text}
-        ]
+        ],
+        reasoning_effort="low"
     )
 
 def totals_match(inv: Invoice) -> bool:
