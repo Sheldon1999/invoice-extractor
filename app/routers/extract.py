@@ -18,19 +18,18 @@ def extract(
     db: Session = Depends(get_db),
     api_key: models.ApiKey = Depends(require_api_key)
 ):
-    data = file.file.read()
+    limit = settings.max_upload_mb * 1024 * 1024
+    data = file.file.read(limit + 1)  # bounded: never load more than limit + 1 bytes
 
-    if len(data) > settings.max_upload_mb * 1024 * 1024:
+    if len(data) > limit:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=f"file exceeds {settings.max_upload_mb}MB limit")
 
     try:
         text = extraction.pdf_to_text(data)
     except extraction.NotAPdf:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="file is not a pdf")
-    except extraction.TooLarge as e:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
-    except extraction.NoTextLayer as e:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
+    except (extraction.TooLarge, extraction.NoTextLayer, extraction.CorruptPdf) as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(e))
 
     with upstream_errors():
         invoice = extraction.extract_invoice(text)

@@ -10,6 +10,7 @@ from .config import settings
 from .llm import instructor_client
 
 from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 
 class PdfError(Exception):
     """Base for PDF text extraction errors"""
@@ -23,6 +24,9 @@ class TooLarge(PdfError):
 class NoTextLayer(PdfError):
     pass
 
+class CorruptPdf(PdfError):
+    pass
+
 MAX_PAGES = 10
 MIN_TEXT_CHARS = 50
 
@@ -30,12 +34,15 @@ def pdf_to_text(data: bytes) -> str:
     if not data.startswith(b"%PDF"):
         raise NotAPdf("file does not start with %PDF")
 
-    reader = PdfReader(io.BytesIO(data))
+    try:
+        reader = PdfReader(io.BytesIO(data))
 
-    if len(reader.pages) > MAX_PAGES:
-        raise TooLarge(f"PDF has more than {MAX_PAGES} pages")
+        if len(reader.pages) > MAX_PAGES:
+            raise TooLarge(f"PDF has more than {MAX_PAGES} pages")
 
-    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    except PyPdfError as e:
+        raise CorruptPdf("PDF is damaged or could not be read") from e
 
     if len(text.strip()) < MIN_TEXT_CHARS:
         raise NoTextLayer("PDF has no extractable text layer")
