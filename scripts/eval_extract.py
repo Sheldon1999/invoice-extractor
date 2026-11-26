@@ -56,6 +56,10 @@ def main():
     durations = []
     failures = []
     misses = []
+    # Every sample is a genuine, correct invoice: the API should accept it and
+    # return status "ok". Score that decision, not only the fields.
+    accepted = 0
+    status_ok = 0
 
     for pdf_path in pdfs:
         expected = json.loads(pdf_path.with_suffix(".json").read_text())[0]
@@ -71,6 +75,14 @@ def main():
             invoice = None
         else:
             durations.append(time.monotonic() - start)
+            if invoice.document_type in extraction.ACCEPTED_TYPES:
+                accepted += 1
+            else:
+                misses.append(f"{pdf_path.name} rejected as {invoice.document_type!r}")
+            if extraction.totals_match(invoice):
+                status_ok += 1
+            else:
+                misses.append(f"{pdf_path.name} flagged needs_review")
 
         for field, check in FIELDS.items():
             expected_value = expected.get(field)
@@ -90,6 +102,8 @@ def main():
     if durations:
         print(f"| avg seconds/doc | {sum(durations) / len(durations):.1f}s |")
     print(f"| failed documents | {len(failures)}/{len(pdfs)} |")
+    print(f"| accepted by the API | {accepted}/{len(pdfs)} |")
+    print(f"| status ok (not needs_review) | {status_ok}/{len(pdfs)} |")
 
     for line in failures:
         print(f"FAILED {line}", file=sys.stderr)
