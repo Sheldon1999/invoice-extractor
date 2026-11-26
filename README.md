@@ -12,38 +12,35 @@ by changing three environment variables.
 
 Measured with `scripts/eval_extract.py` on 11 real invoices from the
 [invoice2data](https://github.com/invoice-x/invoice2data) test set (English,
-French, Dutch; USD, EUR, INR), compared field by field against their expected
-values. Model: `gpt-oss:20b` on Ollama, Apple M4.
+French, Dutch; USD, EUR, INR), compared against their expected values. All 11
+are genuine, correct invoices, so the API should accept every one with
+`status: "ok"`. Model: `gpt-oss:20b` on Ollama, Apple M4. Two runs of the
+current version:
 
-| Field | Correct |
-|---|---|
-| total amount | 10/10 |
-| date | 11/11 |
-| currency | 11/11 |
-| invoice number | 10/11 |
-| issuer | 8/11 |
-| failed documents | 0/11 |
-| avg time per document | 17.7 s |
+| Check | Run 1 | Run 2 |
+|---|---|---|
+| accepted by the API | 11/11 | 11/11 |
+| `status: "ok"` (not sent to review) | 10/11 | 10/11 |
+| total amount | 10/10 | 10/10 |
+| date | 11/11 | 11/11 |
+| currency | 11/11 | 11/11 |
+| invoice number | 9/11 | 9/11 |
+| issuer | 7/11 | 7/11 |
+| failed documents | 0/11 | 0/11 |
+| avg time per document | 23.1 s | 22.1 s |
 
-LLM output varies between runs: a previous run scored invoice number 9/11
-and issuer 7/11. Failed documents count as wrong on every field, never as
-skipped. Known misses: on three invoices the model picked the customer or
-marketplace seller instead of the issuing company, and on one it returned a
-different reference number instead of the invoice number.
+Failed documents count as wrong on every field, never as skipped. Results
+vary between runs by about one document per field, so differences that
+small aren't meaningful on 11 documents.
 
-### Known issues (being fixed)
+Known misses: on some invoices the model returns the customer or the
+marketplace seller as the issuer, or a customer/reference number as the
+invoice number. One invoice is sent to review because its totals don't
+reconcile — a false alarm on the safe side.
 
-Measured separately on the same 11 documents, all of which are genuine
-invoices:
-
-| Check | Result |
-|---|---|
-| Classified as an invoice (others are rejected with `422`) | 10/11 — a hotel invoice is consistently classified as a receipt |
-| Totals check passes (`status: "ok"`) | 6/11 — invoices with tax-inclusive prices are flagged `needs_review` because tax gets counted twice |
-
-Both are false alarms on the safe side: nothing is silently saved wrong,
-but valid invoices are rejected or sent to review more often than they
-should be.
+Earlier version, for comparison: accepted 10/11 (a hotel invoice was
+classified as a receipt and rejected) and `status: "ok"` 6/11 (tax counted
+twice on tax-inclusive invoices). Both fixed; see the commit history.
 
 ## How it stays reliable
 
@@ -52,7 +49,8 @@ should be.
 | Valid invoice | `200`, `status: "ok"` |
 | Line items + tax don't add up to the total | `200`, `status: "needs_review"` — flagged for a human, never silently saved as correct |
 | Scanned / image-only PDF (no text layer) | `422` — rejected before the model is called, so nothing is invented |
-| PDF that isn't an invoice | `422` with the detected type |
+| Document that is neither an invoice nor a receipt | `422` with the detected type |
+| Damaged PDF | `422` |
 | File that isn't a PDF | `415` |
 | File over the size limit (default 5 MB) or over 10 pages | `413` / `422` |
 | Missing or invalid API key | `401` |
@@ -154,8 +152,8 @@ Prints the accuracy table above; every miss is listed on stderr.
 
 - Text-based PDFs only; scanned documents are rejected (no OCR yet).
 - Up to 10 pages per document.
-- Invoices only; documents classified as receipts or anything else are
-  rejected (see Known issues).
+- Invoices and receipts; other documents are detected and rejected. The
+  detected type is returned as `document_type`.
 
 ## Stack
 
