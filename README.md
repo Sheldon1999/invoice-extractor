@@ -31,6 +31,20 @@ skipped. Known misses: on three invoices the model picked the customer or
 marketplace seller instead of the issuing company, and on one it returned a
 different reference number instead of the invoice number.
 
+### Known issues (being fixed)
+
+Measured separately on the same 11 documents, all of which are genuine
+invoices:
+
+| Check | Result |
+|---|---|
+| Classified as an invoice (others are rejected with `422`) | 10/11 — a hotel invoice is consistently classified as a receipt |
+| Totals check passes (`status: "ok"`) | 6/11 — invoices with tax-inclusive prices are flagged `needs_review` because tax gets counted twice |
+
+Both are false alarms on the safe side: nothing is silently saved wrong,
+but valid invoices are rejected or sent to review more often than they
+should be.
+
 ## How it stays reliable
 
 | Situation | Response |
@@ -81,7 +95,7 @@ All endpoints except `/health` require the `X-API-Key` header.
 **Extract an invoice**
 
 ```bash
-curl -s -H "X-API-Key: $API_KEY" -F file=@samples/invoices/oyo.pdf \
+curl -s -H "X-API-Key: $API_KEY" -F file=@samples/invoices/AmazonWebServices.pdf \
   http://localhost:8000/extract/
 ```
 
@@ -91,13 +105,18 @@ curl -s -H "X-API-Key: $API_KEY" -F file=@samples/invoices/oyo.pdf \
   "status": "ok",
   "result": {
     "document_type": "invoice",
-    "issuer": "OYO",
-    "invoice_number": "IBZY2087",
-    "date": "2017-12-31",
-    "currency": "INR",
-    "total": "1939",
-    "tax": null,
-    "line_items": [ ... ]
+    "issuer": "Amazon Web Services, Inc.",
+    "invoice_number": "42183017",
+    "date": "2014-08-03",
+    "currency": "USD",
+    "total": "4.11",
+    "tax": "0",
+    "line_items": [
+      { "description": "AWS Data Transfer", "amount": "0.01" },
+      { "description": "Amazon Elastic Compute Cloud", "amount": "1.87" },
+      { "description": "Amazon Glacier", "amount": "2.22" },
+      { "description": "Amazon Simple Storage Service", "amount": "0.01" }
+    ]
   }
 }
 ```
@@ -135,7 +154,8 @@ Prints the accuracy table above; every miss is listed on stderr.
 
 - Text-based PDFs only; scanned documents are rejected (no OCR yet).
 - Up to 10 pages per document.
-- Invoices only; receipts and other documents are detected and rejected.
+- Invoices only; documents classified as receipts or anything else are
+  rejected (see Known issues).
 
 ## Stack
 
