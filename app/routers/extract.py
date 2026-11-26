@@ -34,8 +34,8 @@ def extract(
     with upstream_errors():
         invoice = extraction.extract_invoice(text)
 
-    if invoice.document_type != "invoice":
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"document is not an invoice (detected: {invoice.document_type})")
+    if invoice.document_type not in extraction.ACCEPTED_TYPES:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"document is not an invoice or receipt (detected: {invoice.document_type})")
 
     result_status = "ok" if extraction.totals_match(invoice) else "needs_review"
     result = invoice.model_dump(mode="json")
