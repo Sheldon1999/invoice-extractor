@@ -41,6 +41,13 @@ DOMAIN_ERRORS = (
     service.UnsupportedDocument,
 )
 
+def _api_key(db) -> models.ApiKey:
+    api_key = db.query(models.ApiKey).filter(models.ApiKey.id == API_KEY_ID).first()
+    if api_key is None:
+        raise ToolError("the server's API key has been revoked")
+    return api_key
+
+
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=False))
 def extract_invoice(filename: str) -> dict:
     """Extract structured invoice/receipt data from a PDF in the
@@ -59,24 +66,27 @@ def extract_invoice(filename: str) -> dict:
     if path.suffix.lower() != ".pdf":
         raise ToolError("only .pdf files are allowed")
 
-    try:
-        size = path.stat().st_size
-    except FileNotFoundError:
+    if not path.is_file():
         raise ToolError(f"file not found: {filename}")
 
-    if size > settings.max_upload_mb * 1024 * 1024:
+    if path.stat().st_size > settings.max_upload_mb * 1024 * 1024:
         raise ToolError(f"file exceeds {settings.max_upload_mb}MB limit")
 
     data = path.read_bytes()
 
     with SessionLocal() as db:
-        api_key = db.query(models.ApiKey).filter(models.ApiKey.id == API_KEY_ID).first()
+        api_key = _api_key(db)
         try:
             row = service.process_upload(db, api_key, filename, data)
         except DOMAIN_ERRORS as e:
             raise ToolError(str(e))
-        except (openai.OpenAIError, InstructorRetryException):
-            raise ToolError("model provier unavailable, try again")
+        except InstructorRetryException as e:
+            # Instructor wraps provider failures; only those mean "provider unavailable".
+            if isinstance(e.__cause__, openai.OpenAIError):
+                raise ToolError("model provider unavailable, try again")
+            raise ToolError("the model could not produce a valid result")
+        except openai.OpenAIError:
+            raise ToolError("model provider unavailable, try again")
 
     return {"id": row.id, "status": row.status, "result": row.result}
 
@@ -88,7 +98,7 @@ def get_extraction(extraction_id: int) -> dict:
     extracted result.
     """
     with SessionLocal() as db:
-        api_key = db.query(models.ApiKey).filter(models.ApiKey.id == API_KEY_ID).first()
+        api_key = _api_key(db)
         try:
             row = service.get_extraction(db, api_key, extraction_id)
         except service.ExtractionNotFound as e:
@@ -103,9 +113,7 @@ def list_extractions(limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dic
     limit: how many to return, between 1 and 50 (default 10).
     """
     with SessionLocal() as db:
-        api_key = db.query(models.ApiKey).filter(models.ApiKey.id ==
-API_KEY_ID).first()
-        rows = service.list_extractions(db, api_key, limit)
+        rows = service.list_extractions(db, _api_key(db), limit)
 
     return [{"id": row.id, "status": row.status, "result": row.result}
 for row in rows]

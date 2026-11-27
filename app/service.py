@@ -64,7 +64,7 @@ def list_extractions(
     db: Session,
     api_key: models.ApiKey,
     limit: int
-) -> models.Extraction:
+) -> list[models.Extraction]:
     return (
          db.query(models.Extraction)
          .filter(models.Extraction.api_key_id == api_key.id)
