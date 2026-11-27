@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     llm_model: str
     max_upload_mb: int = 5
     llm_timeout: int = 60
+    mcp_api_key: str | None = None
+    mcp_files_dir: str | None = None
     model_config = SettingsConfigDict(env_file=".env")
 
 settings = Settings()
