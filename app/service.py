@@ -60,7 +60,7 @@ def get_extraction(
 
     return row
 
-def list_extraction(
+def list_extractions(
     db: Session,
     api_key: models.ApiKey,
     limit: int

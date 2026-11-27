@@ -18,7 +18,7 @@ mcp = FastMCP("Invoice Extractor", mask_error_details=True)
 if not settings.mcp_api_key:
     raise SystemExit("MCP_API_KEY is not set")
 
-if not settings.mcp_file_dir:
+if not settings.mcp_files_dir:
     raise SystemExit("MCP_FILES_DIR is not set")
 
 _key_hash = hashlib.sha256(settings.mcp_api_key.encode()).hexdigest()
@@ -30,7 +30,7 @@ if _api_key_row is None:
     raise SystemExit("MCP_API_KEY does not match any known API key")
 
 API_KEY_ID = _api_key_row.id
-FILES_DIR = Path(settings.mcp_file_dir).resolve()
+FILES_DIR = Path(settings.mcp_files_dir).resolve()
 
 DOMAIN_ERRORS = (
     extraction.NotAPdf,
