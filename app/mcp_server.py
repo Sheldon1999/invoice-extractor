@@ -5,6 +5,8 @@ from typing import Annotated
 import openai
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.dependencies import get_access_token
 from instructor.core.exceptions import InstructorRetryException
 from mcp.types import ToolAnnotations
 from pydantic import Field
@@ -13,24 +15,43 @@ from . import extraction, models, service
 from .config import settings
 from .database import SessionLocal
 
-mcp = FastMCP("Invoice Extractor", mask_error_details=True)
+class ApiKeyVerifier(TokenVerifier):
+    async def verify_token(self, token: str) -> AccessToken | None:
+        key_hash = hashlib.sha256(token.encode()).hexdigest()
+        with SessionLocal() as db:
+            api_key = db.query(models.ApiKey).filter(models.ApiKey.key_hash == key_hash).first()
 
-if not settings.mcp_api_key:
-    raise SystemExit("MCP_API_KEY is not set")
+            if api_key is None:
+                return None
 
-if not settings.mcp_files_dir:
-    raise SystemExit("MCP_FILES_DIR is not set")
+        return AccessToken(token=token, client_id=str(api_key.id), scopes=[])
 
-_key_hash = hashlib.sha256(settings.mcp_api_key.encode()).hexdigest()
+# mcp = FastMCP("Invoice Extractor", mask_error_details=True)
 
-with SessionLocal() as _db:
-    _api_key_row = _db.query(models.ApiKey).filter(models.ApiKey.key_hash == _key_hash).first()
+# if not settings.mcp_api_key:
+#     raise SystemExit("MCP_API_KEY is not set")
 
-if _api_key_row is None:
-    raise SystemExit("MCP_API_KEY does not match any known API key")
+# if not settings.mcp_files_dir:
+#     raise SystemExit("MCP_FILES_DIR is not set")
 
-API_KEY_ID = _api_key_row.id
-FILES_DIR = Path(settings.mcp_files_dir).resolve()
+# _key_hash = hashlib.sha256(settings.mcp_api_key.encode()).hexdigest()
+
+# with SessionLocal() as _db:
+#     _api_key_row = _db.query(models.ApiKey).filter(models.ApiKey.key_hash == _key_hash).first()
+
+# if _api_key_row is None:
+#     raise SystemExit("MCP_API_KEY does not match any known API key")
+
+# API_KEY_ID = _api_key_row.id
+# FILES_DIR = Path(settings.mcp_files_dir).resolve()
+
+local_mcp = FastMCP("Invoice Extractor (local)", mask_error_details=True)
+remote_mcp = FastMCP("Invoice Extractor", mask_error_details=True)
+auth = ApiKeyVerifier()
+
+LOCAL_API_KEY_ID: int | None = None
+
+FILES_DIR: Path | None = None
 
 DOMAIN_ERRORS = (
     extraction.NotAPdf,
@@ -41,14 +62,16 @@ DOMAIN_ERRORS = (
     service.UnsupportedDocument,
 )
 
-def _api_key(db) -> models.ApiKey:
-    api_key = db.query(models.ApiKey).filter(models.ApiKey.id == API_KEY_ID).first()
+def _current_api_key(db) -> models.ApiKey:
+    token = get_access_token()
+    key_id = int(token.client_id) if token else LOCAL_API_KEY_ID
+
+    api_key = db.query(models.ApiKey).filter(models.ApiKey.id == key_id).first()
     if api_key is None:
-        raise ToolError("the server's API key has been revoked")
+        raise ToolError("API key revoked")
     return api_key
 
 
-@mcp.tool(annotations=ToolAnnotations(read_only_hint=False))
 def extract_invoice(filename: str) -> dict:
     """Extract structured invoice/receipt data from a PDF in the
     server's allowed inbox folder.
@@ -90,7 +113,7 @@ def extract_invoice(filename: str) -> dict:
 
     return {"id": row.id, "status": row.status, "result": row.result}
 
-@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+
 def get_extraction(extraction_id: int) -> dict:
     """Fetch a previously run invoice/receipt extraction by its id.
 
@@ -98,7 +121,7 @@ def get_extraction(extraction_id: int) -> dict:
     extracted result.
     """
     with SessionLocal() as db:
-        api_key = _api_key(db)
+        api_key = _current_api_key(db)
         try:
             row = service.get_extraction(db, api_key, extraction_id)
         except service.ExtractionNotFound as e:
@@ -106,17 +129,40 @@ def get_extraction(extraction_id: int) -> dict:
 
         return {"id": row.id, "status": row.status, "result": row.result}
 
-@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+
 def list_extractions(limit: Annotated[int, Field(ge=1, le=50)] = 10) -> list[dict]:
     """List the most recent invoice/receipt extractions, newest first.
 
     limit: how many to return, between 1 and 50 (default 10).
     """
     with SessionLocal() as db:
-        rows = service.list_extractions(db, _api_key(db), limit)
+        rows = service.list_extractions(db, _current_api_key(db), limit)
 
     return [{"id": row.id, "status": row.status, "result": row.result}
 for row in rows]
 
+for server in (local_mcp, remote_mcp):
+    server.tool(get_extraction, annotations=ToolAnnotations(read_only_hint=True))
+    server.tool(list_extractions, annotations=ToolAnnotations(read_only_hint=True))
+
+local_mcp.tool(extract_invoice, annotations=ToolAnnotations(read_only_hint=False))
+
 if __name__ == "__main__":
-    mcp.run()
+    if not settings.mcp_api_key:
+        raise SystemExit("MCP_API_KEY not set")
+
+    if not settings.mcp_files_dir:
+            raise SystemExit("MCP_FILES_DIR not set")
+
+    _key_hash = hashlib.sha256(settings.mcp_api_key.encode()).hexdigest()
+
+    with SessionLocal() as _db:
+        _api_key_row = _db.query(models.ApiKey).filter(models.ApiKey.key_hash == _key_hash).first()
+
+    if _api_key_row is None:
+        raise SystemExit("MAP_API_KEY doe snot match any known API key")
+
+    LOCAL_API_KEY_ID = _api_key_row.id
+    FILES_DIR = Path(settings.mcp_files_dir).resolve()
+
+    local_mcp.run()
