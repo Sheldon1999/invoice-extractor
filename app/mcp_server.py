@@ -5,7 +5,7 @@ from typing import Annotated
 import openai
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
-from fastmcp.server.auth import AccessToken, TokenVerifier
+from .mcp_auth import ApiKeyVerifier
 from fastmcp.server.dependencies import get_access_token
 from instructor.core.exceptions import InstructorRetryException
 from mcp.types import ToolAnnotations
@@ -14,36 +14,6 @@ from pydantic import Field
 from . import extraction, models, service
 from .config import settings
 from .database import SessionLocal
-
-class ApiKeyVerifier(TokenVerifier):
-    async def verify_token(self, token: str) -> AccessToken | None:
-        key_hash = hashlib.sha256(token.encode()).hexdigest()
-        with SessionLocal() as db:
-            api_key = db.query(models.ApiKey).filter(models.ApiKey.key_hash == key_hash).first()
-
-            if api_key is None:
-                return None
-
-        return AccessToken(token=token, client_id=str(api_key.id), scopes=[])
-
-# mcp = FastMCP("Invoice Extractor", mask_error_details=True)
-
-# if not settings.mcp_api_key:
-#     raise SystemExit("MCP_API_KEY is not set")
-
-# if not settings.mcp_files_dir:
-#     raise SystemExit("MCP_FILES_DIR is not set")
-
-# _key_hash = hashlib.sha256(settings.mcp_api_key.encode()).hexdigest()
-
-# with SessionLocal() as _db:
-#     _api_key_row = _db.query(models.ApiKey).filter(models.ApiKey.key_hash == _key_hash).first()
-
-# if _api_key_row is None:
-#     raise SystemExit("MCP_API_KEY does not match any known API key")
-
-# API_KEY_ID = _api_key_row.id
-# FILES_DIR = Path(settings.mcp_files_dir).resolve()
 
 local_mcp = FastMCP("Invoice Extractor (local)", mask_error_details=True)
 remote_mcp = FastMCP("Invoice Extractor", mask_error_details=True)
@@ -98,7 +68,7 @@ def extract_invoice(filename: str) -> dict:
     data = path.read_bytes()
 
     with SessionLocal() as db:
-        api_key = _api_key(db)
+        api_key = _current_api_key(db)
         try:
             row = service.process_upload(db, api_key, filename, data)
         except DOMAIN_ERRORS as e:

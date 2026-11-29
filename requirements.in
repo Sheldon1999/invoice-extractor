@@ -9,3 +9,4 @@ openai>=3
 instructor>=1.17
 pypdf
 fastmcp
+anyio
