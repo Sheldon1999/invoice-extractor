@@ -11,3 +11,4 @@ pypdf
 fastmcp
 anyio
 httpx2
+pytest
