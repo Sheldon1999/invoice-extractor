@@ -48,10 +48,10 @@ def _save_upload(db, api_key, filename, data) -> models.Extraction:
         raise ToolError(str(e))
     except InstructorRetryException as e:
         if isinstance(e.__cause__, openai.OpenAIError):
-            raise ToolError("model provider unavailable, Try again")
+            raise ToolError("model provider unavailable, try again")
         raise ToolError("the model could not produce a valid result")
     except openai.OpenAIError:
-        raise ToolError("model provider unavailable, Try again")
+        raise ToolError("model provider unavailable, try again")
 
 
 def extract_invoice(filename: str) -> dict:
@@ -101,7 +101,7 @@ def get_extraction(extraction_id: int) -> dict:
         return {"id": row.id, "status": row.status, "result": row.result}
 
 def extract_invoice_from_url(url: str) -> dict:
-    """Download a PDF invoice/reciept from a public https url and extract it"""
+    """Download a PDF invoice/receipt from a public https URL and extract it."""
     try:
         data = fetch.download_pdf(url)
     except (fetch.UnsafeUrl, fetch.DownloadFailed, fetch.FileTooLarge) as e:
@@ -145,7 +145,7 @@ if __name__ == "__main__":
         _api_key_row = _db.query(models.ApiKey).filter(models.ApiKey.key_hash == _key_hash).first()
 
     if _api_key_row is None:
-        raise SystemExit("MAP_API_KEY doe snot match any known API key")
+        raise SystemExit("MCP_API_KEY does not match any known API key")
 
     LOCAL_API_KEY_ID = _api_key_row.id
     FILES_DIR = Path(settings.mcp_files_dir).resolve()
