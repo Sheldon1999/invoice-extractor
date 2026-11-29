@@ -127,6 +127,55 @@ Amounts are returned as decimal strings to avoid floating-point rounding.
 curl -s -H "X-API-Key: $API_KEY" http://localhost:8000/extract/1
 ```
 
+## Use it from AI apps (MCP)
+
+The same extraction service is available as an
+[MCP](https://modelcontextprotocol.io) server, so assistants such as Claude
+Desktop, Claude Code or your own agents can extract invoices directly. Both
+modes use the same database and API keys as the REST API.
+
+| Tool | Local (stdio) | Remote (HTTP) | Writes data |
+|---|---|---|---|
+| `extract_invoice(filename)` — a PDF from the configured folder | ✅ | — | yes |
+| `extract_invoice_from_url(url)` — a PDF at a public `https://` URL | — | ✅ | yes |
+| `get_extraction(extraction_id)` | ✅ | ✅ | no |
+| `list_extractions(limit)` | ✅ | ✅ | no |
+
+**Local mode** runs on your machine and reads PDFs from one folder only
+(`MCP_FILES_DIR`); paths outside it, including `..` and symlinks, are
+refused. It acts as the API key in `MCP_API_KEY`. Claude Desktop
+(`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+
+```json
+{
+  "mcpServers": {
+    "invoice-extractor": {
+      "command": "/path/to/invoice-extractor/.venv/bin/python",
+      "args": ["-m", "app.mcp_server"],
+      "cwd": "/path/to/invoice-extractor",
+      "env": { "PYTHONPATH": "/path/to/invoice-extractor" }
+    }
+  }
+}
+```
+
+**Remote mode** is served by the API itself at `/mcp` (Streamable HTTP).
+Each request authenticates with an API key as a bearer token, and every
+client only sees its own extractions. Claude Code:
+
+```bash
+claude mcp add --transport http invoices http://localhost:8000/mcp \
+  --header "Authorization: Bearer $API_KEY"
+```
+
+URL extraction only fetches public `https://` addresses: private, loopback
+and cloud-metadata addresses are refused, redirects are not followed, and
+downloads stop at the size limit or after 30 seconds.
+
+Extraction itself runs on your configured model (local by default), but
+results returned to an assistant become part of that assistant's
+conversation.
+
 ## Configuration
 
 Set in `.env` (see `.env.example`):
@@ -139,6 +188,8 @@ Set in `.env` (see `.env.example`):
 | `LLM_MODEL` | Model name, e.g. `gpt-oss:20b` |
 | `LLM_TIMEOUT` | Seconds per model call (default 60) |
 | `MAX_UPLOAD_MB` | Upload size limit (default 5) |
+| `MCP_API_KEY` | API key the local MCP server acts as |
+| `MCP_FILES_DIR` | The only folder the local MCP server may read PDFs from |
 
 ## Evaluate it yourself
 
@@ -158,7 +209,7 @@ Prints the accuracy table above; every miss is listed on stderr.
 ## Stack
 
 FastAPI · Pydantic · Instructor · pypdf · SQLAlchemy 2 · Alembic · PostgreSQL ·
-OpenAI-compatible LLM API (Ollama by default)
+FastMCP · OpenAI-compatible LLM API (Ollama by default)
 
 ## Credits
 
