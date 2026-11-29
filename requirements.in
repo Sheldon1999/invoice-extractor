@@ -10,3 +10,4 @@ instructor>=1.17
 pypdf
 fastmcp
 anyio
+httpx2

@@ -96,6 +96,7 @@ httptools==0.9.0
     # via uvicorn
 httpx2==2.16.2
     # via
+    #   -r requirements.in
     #   fastmcp-slim
     #   mcp
     #   openai
