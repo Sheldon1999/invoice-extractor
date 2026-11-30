@@ -25,6 +25,7 @@ class Extraction(Base):
     status = Column(String, nullable=False)
     result = Column(JSONB, nullable=True)
     model = Column(String, nullable=False)
-    content_sha256 = Column(String(64), nullable=False)
+    # NULL for rows created before deduplication existed: their PDF bytes were never stored.
+    content_sha256 = Column(String(64), nullable=True)
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
     api_key = relationship("ApiKey")
