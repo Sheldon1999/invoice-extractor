@@ -1,4 +1,5 @@
 import hashlib
+import threading
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -17,6 +18,19 @@ class UnsupportedDocument(ServiceError):
 
 class ExtractionNotFound(ServiceError):
     pass
+
+class ServiceBusy(ServiceError):
+    pass
+
+_extraction_slots = threading.BoundedSemaphore(settings.max_concurrent_extractions)
+
+def _extract_invoice_limited(text: str):
+    if not _extraction_slots.acquire(timeout=5):
+        raise ServiceBusy("too many extractions in flight, try again shortly")
+    try:
+        return extraction.extract_invoice(text)
+    finally:
+        _extraction_slots.release()
 
 def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: bytes) -> models.Extraction:
     limit = settings.max_upload_mb * 1024 * 1024
@@ -53,7 +67,7 @@ def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: byt
 
     try:
         text = extraction.pdf_to_text(data)
-        invoice = extraction.extract_invoice(text)
+        invoice = _extract_invoice_limited(text)
 
         if invoice.document_type not in extraction.ACCEPTED_TYPES:
             raise UnsupportedDocument(f"document is not an invoice or receipt (detected: {invoice.document_type})")

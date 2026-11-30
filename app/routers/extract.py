@@ -25,6 +25,12 @@ def extract(
     try:
         with upstream_errors():
             row = service.process_upload(db, api_key, file.filename, data)
+    except service.ServiceBusy as e:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(e),
+            headers={"Retry-After": "10"},
+        )
     except service.FileTooLarge as e:
         raise HTTPException(status_code=status.HTTP_413_CONTENT_TOO_LARGE, detail=str(e))
     except NotAPdf as e:

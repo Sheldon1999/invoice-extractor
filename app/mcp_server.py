@@ -44,6 +44,8 @@ def _current_api_key(db) -> models.ApiKey:
 def _save_upload(db, api_key, filename, data) -> models.Extraction:
     try:
         return service.process_upload(db, api_key, filename, data)
+    except service.ServiceBusy:
+        raise ToolError("server busy, retry in a few seconds")
     except DOMAIN_ERRORS as e:
         raise ToolError(str(e))
     except InstructorRetryException as e:
