@@ -211,18 +211,23 @@ Prints the accuracy table above; every miss is listed on stderr.
 ## Engineering
 
 ![CI](https://github.com/Sheldon1999/invoice-extractor/actions/workflows/ci.yml/badge.svg)
-— 29 tests (`pytest`), none of them calling the model or the network: DB races, PDF
-parsing, the SSRF guard and MCP path safety all run against real code paths, offline.
+— 29 tests (`pytest`), none of them calling the model or the network: PDF parsing,
+rejections, the totals check, auth and ownership, the SSRF guard, the download deadline
+and MCP path safety, against real code and a real Postgres.
 
 **Idempotency:** uploading the same bytes twice for the same API key returns the original
-row instead of paying for a second model call — enforced by a unique constraint on
-`(api_key_id, content_sha256)`, so it holds under real concurrent requests, not just a
-check in Python.
+row instead of paying for a second model call. A unique constraint on
+`(api_key_id, content_sha256)` decides which request does the work, so it holds under real
+concurrency: 5 identical uploads sent at the same moment produced **1 row and 1 model
+call**; the 4 duplicates answered in 0.04 s with `status: "processing"` and the same id
+(poll `GET /extract/{id}` for the result). If a server dies mid-extraction, its claim is
+taken over after 3 × `LLM_TIMEOUT` instead of blocking that document forever.
 
 **Concurrency limit:** `MAX_CONCURRENT_EXTRACTIONS` (default 2) caps how many model calls
-run at once. Ollama processes one generation at a time regardless of how many requests
-reach it, so without a limit, requests just queue invisibly behind the model and start
-hitting `LLM_TIMEOUT`; the limit fails fast instead — `503` with `Retry-After: 10`.
+run at once. In these runs Ollama handled one generation at a time: without a limit, 11
+requests queued behind the model and the last finished after 172.6 s — almost 3× the
+default `LLM_TIMEOUT` of 60 s (this run used 180 s, so none timed out). With the limit,
+requests beyond it fail fast with `503` and `Retry-After: 10`.
 
 **Load tests** (Apple M4, `gpt-oss:20b` via Ollama, 11 real invoices, `oha`):
 
