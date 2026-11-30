@@ -1,6 +1,8 @@
+import datetime
 import hashlib
 import threading
 
+from sqlalchemy import func, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -32,14 +34,12 @@ def _extract_invoice_limited(text: str):
     finally:
         _extraction_slots.release()
 
-def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: bytes) -> models.Extraction:
-    limit = settings.max_upload_mb * 1024 * 1024
-    
-    if len(data) > limit:
-        raise FileTooLarge(f"file exceeds {settings.max_upload_mb}MB limit")
+# A "processing" claim older than this is assumed dead (the process crashed
+# mid-extraction) and may be taken over; otherwise that PDF would be stuck forever.
+STALE_CLAIM_AFTER = datetime.timedelta(seconds=settings.llm_timeout * 3)
 
-    content_hash = hashlib.sha256(data).hexdigest()
-
+def _claim(db: Session, api_key: models.ApiKey, filename: str, content_hash: str) -> tuple[models.Extraction, bool]:
+    """Return (row, owned). The unique constraint guarantees one owner per (key, content)."""
     row = models.Extraction(
         api_key_id=api_key.id,
         filename=filename,
@@ -51,22 +51,56 @@ def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: byt
     db.add(row)
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as e:
         db.rollback()
-        existing = (
-            db.query(models.Extraction)
-            .filter(
-                models.Extraction.api_key_id == api_key.id,
-                models.Extraction.content_sha256 == content_hash,
-            )
-            .first()
-        )
-        return existing
+        conflict = e
+    else:
+        db.refresh(row)
+        return row, True
 
-    db.refresh(row)
+    existing = (
+        db.query(models.Extraction)
+        .filter(
+            models.Extraction.api_key_id == api_key.id,
+            models.Extraction.content_sha256 == content_hash,
+        )
+        .first()
+    )
+    if existing is None:
+        raise conflict  # not the duplicate constraint (e.g. the API key was deleted)
+
+    if existing.status == "processing":
+        # Atomic takeover: only one caller can move a stale claim's timestamp.
+        taken = db.execute(
+            update(models.Extraction)
+            .where(
+                models.Extraction.id == existing.id,
+                models.Extraction.status == "processing",
+                models.Extraction.created_at < func.now() - STALE_CLAIM_AFTER,
+            )
+            .values(created_at=func.now())
+        )
+        db.commit()
+        if taken.rowcount == 1:
+            db.refresh(existing)
+            return existing, True
+
+    return existing, False
+
+def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: bytes) -> models.Extraction:
+    limit = settings.max_upload_mb * 1024 * 1024
+
+    if len(data) > limit:
+        raise FileTooLarge(f"file exceeds {settings.max_upload_mb}MB limit")
+
+    # Cheap checks first: a file that can't be parsed never touches the database.
+    text = extraction.pdf_to_text(data)
+
+    row, owned = _claim(db, api_key, filename, hashlib.sha256(data).hexdigest())
+    if not owned:
+        return row  # finished earlier, or still processing elsewhere
 
     try:
-        text = extraction.pdf_to_text(data)
         invoice = _extract_invoice_limited(text)
 
         if invoice.document_type not in extraction.ACCEPTED_TYPES:
@@ -76,6 +110,7 @@ def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: byt
         row.result = invoice.model_dump(mode="json")
         db.commit()
     except Exception:
+        db.rollback()
         db.delete(row)
         db.commit()
         raise
