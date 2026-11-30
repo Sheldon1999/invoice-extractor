@@ -1,5 +1,7 @@
 # Invoice Extractor
 
+![CI](https://github.com/Sheldon1999/invoice-extractor/actions/workflows/ci.yml/badge.svg)
+
 Upload an invoice PDF, get clean, validated JSON back — issuer, invoice
 number, date, currency, total, tax and line items — stored in Postgres and
 retrievable by ID.

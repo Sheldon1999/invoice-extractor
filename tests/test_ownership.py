@@ -13,6 +13,7 @@ def _insert_extraction_for(db, raw_api_key: str) -> int:
         status="ok",
         result={"total": "1.00"},
         model="test-model",
+        content_sha256=hashlib.sha256(b"test content").hexdigest(),
     )
     db.add(row)
     db.commit()

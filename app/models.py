@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String
+from sqlalchemy import Column, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.sql.expression import text
 from sqlalchemy.sql.sqltypes import TIMESTAMP
@@ -15,6 +15,9 @@ class ApiKey(Base):
 
 class Extraction(Base):
     __tablename__ = "extractions"
+    __table_args__ = (
+        UniqueConstraint("api_key_id", "content_sha256", name="uq_extractions_api_key_content_hash"),
+    )
 
     id = Column(Integer, primary_key=True, nullable=False)
     api_key_id = Column(Integer, ForeignKey("api_keys.id", ondelete="CASCADE"), nullable=False)
@@ -22,5 +25,6 @@ class Extraction(Base):
     status = Column(String, nullable=False)
     result = Column(JSONB, nullable=True)
     model = Column(String, nullable=False)
+    content_sha256 = Column(String(64), nullable=False)
     created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
     api_key = relationship("ApiKey")

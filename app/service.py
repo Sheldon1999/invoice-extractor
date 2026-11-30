@@ -1,3 +1,6 @@
+import hashlib
+
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import extraction, models
@@ -21,27 +24,49 @@ def process_upload(db: Session, api_key: models.ApiKey, filename: str, data: byt
     if len(data) > limit:
         raise FileTooLarge(f"file exceeds {settings.max_upload_mb}MB limit")
 
-    text = extraction.pdf_to_text(data)
-    
-    invoice = extraction.extract_invoice(text)
-
-    if invoice.document_type not in extraction.ACCEPTED_TYPES:
-        raise UnsupportedDocument(f"document is not an invoice or receipt (detected: {invoice.document_type})")
-
-    result_status = "ok" if extraction.totals_match(invoice) else "needs_review"
-    result = invoice.model_dump(mode="json")
+    content_hash = hashlib.sha256(data).hexdigest()
 
     row = models.Extraction(
         api_key_id=api_key.id,
         filename=filename,
-        status=result_status,
-        result=result,
+        status="processing",
+        result=None,
         model=settings.llm_model,
+        content_sha256=content_hash,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(models.Extraction)
+            .filter(
+                models.Extraction.api_key_id == api_key.id,
+                models.Extraction.content_sha256 == content_hash,
+            )
+            .first()
+        )
+        return existing
+
     db.refresh(row)
 
+    try:
+        text = extraction.pdf_to_text(data)
+        invoice = extraction.extract_invoice(text)
+
+        if invoice.document_type not in extraction.ACCEPTED_TYPES:
+            raise UnsupportedDocument(f"document is not an invoice or receipt (detected: {invoice.document_type})")
+
+        row.status = "ok" if extraction.totals_match(invoice) else "needs_review"
+        row.result = invoice.model_dump(mode="json")
+        db.commit()
+    except Exception:
+        db.delete(row)
+        db.commit()
+        raise
+
+    db.refresh(row)
     return row
 
 def get_extraction(
