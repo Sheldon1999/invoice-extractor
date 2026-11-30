@@ -23,7 +23,7 @@ jobs:
           --health-retries 5
 
     env:
-      DATABASE_URL: ostgresql+psycopg://postgres:password123@localhost:5432/invoices_test
+      DATABASE_URL: postgresql+psycopg://postgres:password123@localhost:5432/invoices_test
       LLM_BASE_URL: http://127.0.0.1:9/v1
       LLM_API_KEY: dummy
       LLM_MODEL: dummy-model
