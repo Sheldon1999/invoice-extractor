@@ -208,6 +208,40 @@ Prints the accuracy table above; every miss is listed on stderr.
 - Invoices and receipts; other documents are detected and rejected. The
   detected type is returned as `document_type`.
 
+## Engineering
+
+![CI](https://github.com/Sheldon1999/invoice-extractor/actions/workflows/ci.yml/badge.svg)
+— 29 tests (`pytest`), none of them calling the model or the network: DB races, PDF
+parsing, the SSRF guard and MCP path safety all run against real code paths, offline.
+
+**Idempotency:** uploading the same bytes twice for the same API key returns the original
+row instead of paying for a second model call — enforced by a unique constraint on
+`(api_key_id, content_sha256)`, so it holds under real concurrent requests, not just a
+check in Python.
+
+**Concurrency limit:** `MAX_CONCURRENT_EXTRACTIONS` (default 2) caps how many model calls
+run at once. Ollama processes one generation at a time regardless of how many requests
+reach it, so without a limit, requests just queue invisibly behind the model and start
+hitting `LLM_TIMEOUT`; the limit fails fast instead — `503` with `Retry-After: 10`.
+
+**Load tests** (Apple M4, `gpt-oss:20b` via Ollama, 11 real invoices, `oha`):
+
+| | Without a limit (100) | With the limit (2) |
+|---|---|---|
+| Extractions: `200` / `503` | 11 / 0 | 2 / 9 |
+| Slowest successful extraction | 172.6 s | 50.0 s |
+| `/health` p99 during the load | 0.144 ms | 0.19 ms¹ |
+
+¹ captured during a lighter retry of this run, not the exact 2/9 split above — `/health`
+stayed sub-millisecond in every run measured, confirming the async route never waits on the
+worker threads or the semaphore.
+
+Auth + DB-only throughput, no model involved (`GET /extract/<missing-id>`, c=50):
+
+| req/s | p99 | errors |
+|---|---|---|
+| 1183.6 | 128 ms | 0 |
+
 ## Stack
 
 FastAPI · Pydantic · Instructor · pypdf · SQLAlchemy 2 · Alembic · PostgreSQL ·
