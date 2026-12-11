@@ -24,6 +24,7 @@ anyio==4.16.0
     # via
     #   -r requirements.in
     #   fastapi
+    #   httpx
     #   httpx2
     #   mcp
     #   openai
@@ -38,6 +39,8 @@ attrs==26.1.0
     #   jsonschema
     #   jsonschema-path
     #   referencing
+backoff==2.2.1
+    # via langfuse
 beartype==0.23.1
     # via py-key-value-aio
 cachetools==8.0.3
@@ -47,6 +50,8 @@ caio==0.12.10
 certifi==2026.11.20
     # via
     #   fastmcp-slim
+    #   httpcore
+    #   httpx
     #   requests
 cffi==2.1.1
     # via cryptography
@@ -84,16 +89,23 @@ frozenlist==1.8.0
     # via
     #   aiohttp
     #   aiosignal
+googleapis-common-protos==1.76.0
+    # via opentelemetry-exporter-otlp-proto-http
 griffelib==2.4.1
     # via fastmcp-slim
 h11==0.16.0
     # via
+    #   httpcore
     #   httpcore2
     #   uvicorn
+httpcore==1.0.9
+    # via httpx
 httpcore2==2.16.2
     # via httpx2
 httptools==0.9.0
     # via uvicorn
+httpx==0.29.0
+    # via langfuse
 httpx2==2.16.2
     # via
     #   -r requirements.in
@@ -104,6 +116,7 @@ idna==3.20
     # via
     #   anyio
     #   email-validator
+    #   httpx
     #   httpx2
     #   instructor
     #   requests
@@ -130,6 +143,8 @@ jsonschema-path==0.5.0
     # via fastmcp-slim
 jsonschema-specifications==2025.9.1
     # via jsonschema
+langfuse==5.3.0
+    # via -r requirements.in
 mako==1.4.3
     # via alembic
 markdown-it-py==4.3.0
@@ -160,10 +175,35 @@ opentelemetry-api==1.45.2
     # via
     #   fastapi
     #   fastmcp-slim
+    #   langfuse
     #   mcp
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport[requests]==0.66b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.66b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.45.2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.45.2
+    # via langfuse
+opentelemetry-proto==1.45.2
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.45.2
+    # via
+    #   langfuse
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.66b2
+    # via opentelemetry-sdk
 packaging==26.4
     # via
     #   fastmcp-slim
+    #   langfuse
     #   pytest
 pathable==0.6.0
     # via jsonschema-path
@@ -175,6 +215,10 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
+protobuf==7.37.0
+    # via
+    #   googleapis-common-protos
+    #   opentelemetry-proto
 psycopg[binary]==3.3.9
     # via -r requirements.in
 psycopg-binary==3.3.9
@@ -188,6 +232,7 @@ pydantic[email]==2.14.4
     #   fastapi
     #   fastmcp-slim
     #   instructor
+    #   langfuse
     #   mcp
     #   mcp-types
     #   openai
@@ -238,7 +283,10 @@ referencing==0.37.0
 regex==2026.11.25
     # via instructor
 requests==2.34.2
-    # via instructor
+    # via
+    #   instructor
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
 rich==14.3.4
     # via
     #   cyclopts
@@ -286,10 +334,14 @@ typing-extensions==4.16.0
     #   fastapi
     #   fastmcp-slim
     #   httpx2
+    #   langfuse
     #   mcp
     #   mcp-types
     #   openai
     #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   psycopg
     #   py-key-value-aio
     #   pydantic
@@ -326,5 +378,7 @@ websockets==17.4
     # via
     #   fastmcp-slim
     #   uvicorn
+wrapt==2.5.2
+    # via langfuse
 yarl==1.25.1
     # via aiohttp

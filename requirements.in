@@ -12,3 +12,4 @@ fastmcp
 anyio
 httpx2
 pytest
+langfuse
