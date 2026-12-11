@@ -1,6 +1,4 @@
-from pathlib import Path
-
-BREAK = Path(__file__).resolve().parent.parent / "break"
+from . import pdf_fixtures
 
 
 def test_no_key_is_401(client):
@@ -18,7 +16,7 @@ def test_wrong_key_is_401(client):
 
 
 def test_non_pdf_file_is_415(client, api_key_a):
-    data = (BREAK / "fake.pdf").read_bytes()
+    data = pdf_fixtures.not_a_pdf()
     r = client.post(
         "/extract/",
         headers={"X-API-Key": api_key_a},
@@ -28,7 +26,7 @@ def test_non_pdf_file_is_415(client, api_key_a):
 
 
 def test_oversized_file_is_413(client, api_key_a):
-    data = (BREAK / "big.pdf").read_bytes()
+    data = pdf_fixtures.oversized_pdf()
     assert len(data) > 5 * 1024 * 1024
     r = client.post(
         "/extract/",
@@ -39,7 +37,7 @@ def test_oversized_file_is_413(client, api_key_a):
 
 
 def test_scanned_pdf_is_422(client, api_key_a):
-    data = (BREAK / "scanned.pdf").read_bytes()
+    data = pdf_fixtures.no_text_layer_pdf()
     r = client.post(
         "/extract/",
         headers={"X-API-Key": api_key_a},
@@ -49,8 +47,7 @@ def test_scanned_pdf_is_422(client, api_key_a):
 
 
 def test_damaged_pdf_is_422(client, api_key_a):
-    data = (BREAK / "notes.pdf").read_bytes()
-    truncated = data[: len(data) // 2]
+    truncated = pdf_fixtures.truncated_pdf()
     r = client.post(
         "/extract/",
         headers={"X-API-Key": api_key_a},

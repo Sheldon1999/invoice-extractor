@@ -6,8 +6,9 @@ import pytest
 
 from app import extraction
 
+from . import pdf_fixtures
+
 SAMPLES = Path(__file__).resolve().parent.parent / "samples" / "invoices"
-BREAK = Path(__file__).resolve().parent.parent / "break"
 
 
 def test_pdf_to_text_gives_text_for_a_real_pdf():
@@ -17,22 +18,18 @@ def test_pdf_to_text_gives_text_for_a_real_pdf():
 
 
 def test_pdf_to_text_scanned_pdf_has_no_text_layer():
-    data = (BREAK / "scanned.pdf").read_bytes()
     with pytest.raises(extraction.NoTextLayer):
-        extraction.pdf_to_text(data)
+        extraction.pdf_to_text(pdf_fixtures.no_text_layer_pdf())
 
 
 def test_pdf_to_text_truncated_pdf_is_corrupt():
-    data = (BREAK / "notes.pdf").read_bytes()
-    truncated = data[: len(data) // 2]
     with pytest.raises(extraction.CorruptPdf):
-        extraction.pdf_to_text(truncated)
+        extraction.pdf_to_text(pdf_fixtures.truncated_pdf())
 
 
 def test_pdf_to_text_non_pdf_is_rejected():
-    data = (BREAK / "fake.pdf").read_bytes()
     with pytest.raises(extraction.NotAPdf):
-        extraction.pdf_to_text(data)
+        extraction.pdf_to_text(pdf_fixtures.not_a_pdf())
 
 
 def _invoice(total, tax, line_amounts) -> extraction.Invoice:
